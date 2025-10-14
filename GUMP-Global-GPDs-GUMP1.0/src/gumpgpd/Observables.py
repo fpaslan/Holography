@@ -3,7 +3,7 @@ Here we define the GPD ansatz based on the moment space expression norm * x^ alp
 With the GPDs ansatz, observables with LO evolution are calculated
 """
 from .Evolution import Moment_Evo_LO,Moment_Evo_LO_NSp1, TFF_Evo_LO, CFF_Evo_LO, TFF_Evo_NLO_evWC, TFF_Evo_NLO_evMOM, CFF_Evo_NLO_evWC,CFF_Evo_NLO_evMOM, GPD_Moment_Evo_NLO,tPDF_Moment_Evo_NLO, tPDF_Moment_Evo_NLO_NSp1, fixed_quadvec, inv_flav_trans
-from .Parameters import Moment_Sum
+from .Parameters import Moment_Sum, Moment_Sum_Fj0
 from .Evolution import InvMellinWaveFuncQ, InvMellinWaveFuncG, ConfWaveFuncQ, ConfWaveFuncG, ConfWaveFuncQ_over_sinpij, ConfWaveFuncG_over_sinpij
 
 import scipy as sp
@@ -170,7 +170,9 @@ class GPDobserv (object) :
             # Calculate the unevolved moments in the orginal flavor basis
             # originally, Para_Forward will have shape (5, 1, 5) now (N, 5, 1, 5)  # in previous version is is (5, 1, 4) and (N, 5, 1, 4)           
 
-            ConfFlav = Moment_Sum(s-1, self.t, Para_Forward) # shape (N, 5)
+            ConfFlav = Moment_Sum_Fj0(s-1, self.t, Para_Forward)       # uses F_{j,0}(t) only
+
+            #ConfFlav = Moment_Sum(s-1, self.xi, self.t, Para_Forward) # shape (N, 5)
 
             # Evolved moments in evolution basis
             if (p_order == 1):
@@ -216,8 +218,8 @@ class GPDobserv (object) :
             return self.GPDNLO_evMom(flv, ParaAll)
         
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.         
         def ConfWaveConv(j: complex):
@@ -247,26 +249,26 @@ class GPDobserv (object) :
         # Put in the extra 1/sin(pi*(j+1)) factor if over_pij = 1. Included (=1) by default
         def Integrand_Mellin_Barnes(j: complex, over_pij: int = 1):
 
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
             
             ConfEv     = Moment_Evo_LO(j, NFEFF, self.p, self.Q, ConfFlav)
-            ConfEv_xi2 = Moment_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
-            ConfEv_xi4 = Moment_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+            #ConfEv_xi2 = Moment_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
+            #ConfEv_xi4 = Moment_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
                 
             ConfFlavEv     = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv) #(N, 5)
-            ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
-            ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
+            #ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
+            #ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
             
             if(over_pij == 1):
-                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j), ConfFlavEv) \
-                        + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+2), ConfFlavEv_xi2) \
-                        + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+4), ConfFlavEv_xi4),flv)
+                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j), ConfFlavEv),flv) 
+                        #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+2), ConfFlavEv_xi2) \
+                        #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+4), ConfFlavEv_xi4),flv)
             else:
-                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j), ConfFlavEv) \
-                        + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j+2), ConfFlavEv_xi2) \
-                        + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j+4), ConfFlavEv_xi4),flv)
+                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j), ConfFlavEv),flv) 
+                        #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j+2), ConfFlavEv_xi2) \
+                        #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j+4), ConfFlavEv_xi4),flv)
                 
         # Adding a j = 0 term because the contour do not enclose the j = 0 pole which should be the 0th conformal moment.
         def GPD0():
@@ -280,26 +282,26 @@ class GPDobserv (object) :
             eps = 10. ** (-6)
             j0 = np.array([0.]) + eps
 
-            ConfFlav     = Moment_Sum(j0, self.t, Para_Forward)
-            ConfFlav_xi2 = Moment_Sum(j0, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j0, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j0, self.xi, self.t, Para_Forward)
+            #ConfFlav_xi2 = Moment_Sum(j0, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j0, self.t, Para_xi4)
             
             if(self.p == 1):
                 ConfEv     = Moment_Evo_LO_NSp1(j0, NFEFF, self.p, self.Q, ConfFlav)
-                ConfEv_xi2 = Moment_Evo_LO_NSp1(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
-                ConfEv_xi4 = Moment_Evo_LO_NSp1(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+                #ConfEv_xi2 = Moment_Evo_LO_NSp1(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
+                #ConfEv_xi4 = Moment_Evo_LO_NSp1(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
             else:
                 ConfEv     = Moment_Evo_LO(j0, NFEFF, self.p, self.Q, ConfFlav)
-                ConfEv_xi2 = Moment_Evo_LO(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
-                ConfEv_xi4 = Moment_Evo_LO(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+                #ConfEv_xi2 = Moment_Evo_LO(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
+                #ConfEv_xi4 = Moment_Evo_LO(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
                 
             ConfFlavEv     = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv) #(N, 5)
-            ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
-            ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
+            #ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
+            #ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
 
-            return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j0), ConfFlavEv) \
-                    + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+2), ConfFlavEv_xi2) \
-                    + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+4), ConfFlavEv_xi4),flv)
+            return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j0), ConfFlavEv),flv)
+                    #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+2), ConfFlavEv_xi2) \
+                    #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+4), ConfFlavEv_xi4),flv)
             
         reJ = 1 - 0.2
         Max_imJ = 180
@@ -325,8 +327,8 @@ class GPDobserv (object) :
         """
         
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.         
         def ConfWaveConv(j: complex):
@@ -357,22 +359,22 @@ class GPDobserv (object) :
         def Integrand_Mellin_Barnes(j: complex, over_pij: int = 1):
 
             ConfEv     = GPD_Moment_Evo_NLO(j, NFEFF, self.p, self.Q, self.t, self.xi, Para_Forward,0)
-            ConfEv_xi2 = GPD_Moment_Evo_NLO(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2,2)
-            ConfEv_xi4 = GPD_Moment_Evo_NLO(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4,4)
+            #ConfEv_xi2 = GPD_Moment_Evo_NLO(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2,2)
+            #ConfEv_xi4 = GPD_Moment_Evo_NLO(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4,4)
         
             # Inverse transform the evolved moments back to the flavor basis
             ConfFlavEv     = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv) #(N, 5)
-            ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
-            ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
+            #ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
+            #ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
             
             if(over_pij == 1):
-                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j), ConfFlavEv) \
-                        + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+2), ConfFlavEv_xi2) \
-                        + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+4), ConfFlavEv_xi4),flv)
+                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j), ConfFlavEv),flv)
+                        #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+2), ConfFlavEv_xi2) \
+                        #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv_over_sinpiji(j+4), ConfFlavEv_xi4),flv)
             else:
-                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j), ConfFlavEv) \
-                        + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j+2), ConfFlavEv_xi2) \
-                        + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j+4), ConfFlavEv_xi4),flv)
+                return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j), ConfFlavEv),flv) 
+                        #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j+2), ConfFlavEv_xi2) \
+                        #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j+4), ConfFlavEv_xi4),flv)
         # Adding a j = 0 term because the contour do not enclose the j = 0 pole which should be the 0th conformal moment.
         
         def GPD0():
@@ -386,26 +388,26 @@ class GPDobserv (object) :
             eps = 10. ** (-6)
             j0 = np.array([0.]) + eps
 
-            ConfFlav     = Moment_Sum(j0, self.t, Para_Forward)
-            ConfFlav_xi2 = Moment_Sum(j0, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j0, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j0, self.xi, self.t, Para_Forward)
+            #ConfFlav_xi2 = Moment_Sum(j0, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j0, self.t, Para_xi4)
             
             if(self.p == 1):
                 ConfEv     = tPDF_Moment_Evo_NLO_NSp1(j0, NFEFF, self.p, self.Q, ConfFlav)
-                ConfEv_xi2 = tPDF_Moment_Evo_NLO_NSp1(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
-                ConfEv_xi4 = tPDF_Moment_Evo_NLO_NSp1(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+                #ConfEv_xi2 = tPDF_Moment_Evo_NLO_NSp1(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
+                #ConfEv_xi4 = tPDF_Moment_Evo_NLO_NSp1(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
             else:
                 ConfEv     = tPDF_Moment_Evo_NLO(j0, NFEFF, self.p, self.Q, ConfFlav)
-                ConfEv_xi2 = tPDF_Moment_Evo_NLO(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
-                ConfEv_xi4 = tPDF_Moment_Evo_NLO(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+                #ConfEv_xi2 = tPDF_Moment_Evo_NLO(j0+2, NFEFF, self.p, self.Q, ConfFlav_xi2)
+                #ConfEv_xi4 = tPDF_Moment_Evo_NLO(j0+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
                 
             ConfFlavEv     = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv) #(N, 5)
-            ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
-            ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
+            #ConfFlavEv_xi2 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi2)
+            #ConfFlavEv_xi4 = np.einsum('...ij, ...j->...i', inv_flav_trans, ConfEv_xi4)
             
-            return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j0), ConfFlavEv) \
-                    + self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+2), ConfFlavEv_xi2) \
-                    + self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+4), ConfFlavEv_xi4),flv)
+            return Flv_Intp(np.einsum('...ij,...j->...i', ConfWaveConv(j0), ConfFlavEv),flv)
+                    #+ self.xi ** 2 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+2), ConfFlavEv_xi2) \
+                    #+ self.xi ** 4 * np.einsum('...ij,...j->...i', ConfWaveConv(j0+4), ConfFlavEv_xi4),flv)
         
         reJ = 1 - 0.2
         Max_imJ = 180
@@ -436,7 +438,7 @@ class GPDobserv (object) :
                              [0, 0, 0, 0, -1/2]])
         GFF_trans = np.einsum('... , ij->...ij', self.p * (-1)**j, _helper2) + _helper1  # (N, 3, 5)
         
-        ConfFlav = Moment_Sum(j_arr_float, self.t, Para_Forward)
+        ConfFlav = Moment_Sum(j_arr_float, self.xi, self.t, Para_Forward)
 
         if (j==0) and (self.p == 1):
             if (p_order == 1):
@@ -478,20 +480,20 @@ class GPDobserv (object) :
             return self.CFFNLO(ParaAll, muf, flv)
         
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         def Integrand_Mellin_Barnes_CFF(j: complex):
 
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
 
             # shape (N, 5)
 
             EvoConf_Wilson = CFF_Evo_LO(j, NFEFF, self.p, self.Q, ConfFlav) \
-                                + CFF_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2) \
-                                    + CFF_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
+                                #+ CFF_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2) \
+                                   # + CFF_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4)
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
 
@@ -547,18 +549,18 @@ class GPDobserv (object) :
         
         #[Para_Forward, Para_xi2, Para_xi4] = ParaAll  # each (N, 5, 1, 5)
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         def Integrand_Mellin_Barnes_TFF(j: complex):
 
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
             
-            EvoConf_Wilson = (TFF_Evo_LO(j, NFEFF, self.p, self.Q, ConfFlav, meson) \
-                                + TFF_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson) \
-                                    + TFF_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson))
+            EvoConf_Wilson = (TFF_Evo_LO(j, NFEFF, self.p, self.Q, ConfFlav, meson))
+                                #+ TFF_Evo_LO(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson) \
+                                    #+ TFF_Evo_LO(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson))
             
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)  
@@ -613,8 +615,8 @@ class GPDobserv (object) :
         """
         #[Para_Forward, Para_xi2, Para_xi4] = ParaAll  # each (N, 5, 1, 5)
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.
         reJ = Mellin_Barnes_intercept 
@@ -622,13 +624,13 @@ class GPDobserv (object) :
         
         def Integrand_Mellin_Barnes_CFF(j: complex):
 
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
 
-            EvoConf_Wilson = (CFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, muf) \
-                                +  CFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, muf) \
-                                +  CFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, muf))
+            EvoConf_Wilson = (CFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, muf) )
+                                #+  CFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, muf) \
+                                #+  CFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, muf))
                         
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
@@ -674,8 +676,8 @@ class GPDobserv (object) :
             CFF \mathcal{F}(xi, t)
         """
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.
         reJ = Mellin_Barnes_intercept 
@@ -683,9 +685,9 @@ class GPDobserv (object) :
         
         def Integrand_Mellin_Barnes_CFF(j: complex):
             
-            EvoConf_Wilson = (CFF_Evo_NLO_evMOM(j, NFEFF, self.p, self.Q, self.t, self.xi, Para_Forward, 0, muf) \
-                                        +  CFF_Evo_NLO_evMOM(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2, 2, muf) \
-                                            +  CFF_Evo_NLO_evMOM(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4, 4, muf))
+            EvoConf_Wilson = (CFF_Evo_NLO_evMOM(j, NFEFF, self.p, self.Q, self.t, self.xi, Para_Forward, 0, muf) )
+                                        #+  CFF_Evo_NLO_evMOM(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2, 2, muf) \
+                                            #+  CFF_Evo_NLO_evMOM(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4, 4, muf))
             
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
@@ -696,13 +698,13 @@ class GPDobserv (object) :
             We only use this to calcuate the j=0 contributions which has been excluded in the double summation formula because there's a pole in the moment F_j near j=0.
             When adding back this term, since j=0 is fixed, we always sum over the moment of Wilson coefficient so it's equivalent to the j=0 term is the evolved-Wilson-Coefficient module
             """
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
 
-            EvoConf_Wilson = (CFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, muf) \
-                                +  CFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, muf) \
-                                +  CFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, muf))
+            EvoConf_Wilson = (CFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, muf) )
+                                #+  CFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, muf) \
+                                #+  CFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, muf))
                         
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
@@ -758,8 +760,8 @@ class GPDobserv (object) :
             TFF \mathcal{F}(xi, t)
         """
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.
         reJ = Mellin_Barnes_intercept 
@@ -767,13 +769,13 @@ class GPDobserv (object) :
         
         def Integrand_Mellin_Barnes_TFF(j: complex):
 
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j,self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
 
-            EvoConf_Wilson = (TFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, meson, muf) \
-                                +  TFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson, muf) \
-                                +  TFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson, muf))
+            EvoConf_Wilson = (TFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, meson, muf) )
+                               # +  TFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson, muf) \
+                                #+  TFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson, muf))
                         
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
@@ -821,8 +823,8 @@ class GPDobserv (object) :
         """
 
         Para_Forward = ParaAll[..., 0, :, :, :]  # each (N, 5, 1, 5)
-        Para_xi2     = ParaAll[..., 1, :, :, :]
-        Para_xi4     = ParaAll[..., 2, :, :, :]
+        #Para_xi2     = ParaAll[..., 1, :, :, :]
+        #Para_xi4     = ParaAll[..., 2, :, :, :]
 
         # The contour for Mellin-Barnes integral in terms of j not n.
         reJ = Mellin_Barnes_intercept 
@@ -830,9 +832,9 @@ class GPDobserv (object) :
         
         def Integrand_Mellin_Barnes_TFF(j: complex):
             
-            EvoConf_Wilson = (TFF_Evo_NLO_evMOM(j, NFEFF, self.p, self.Q, self.t, self.xi, Para_Forward, 0, meson, muf) \
-                                        +  TFF_Evo_NLO_evMOM(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2, 2, meson, muf) \
-                                            +  TFF_Evo_NLO_evMOM(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4, 4, meson, muf))
+            EvoConf_Wilson = (TFF_Evo_NLO_evMOM(j, NFEFF, self.p, self.Q, self.t, self.xi, Para_Forward, 0, meson, muf) )
+                                       # +  TFF_Evo_NLO_evMOM(j+2, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi2, 2, meson, muf) \
+                                            #+  TFF_Evo_NLO_evMOM(j+4, NFEFF, self.p, self.Q, self.t, self.xi, Para_xi4, 4, meson, muf))
             
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)
@@ -851,13 +853,13 @@ class GPDobserv (object) :
             We only use this to calcuate the j=0 contributions which has been excluded in the double summation formula because there's a pole in the moment F_j near j=0.
             When adding back this term, since j=0 is fixed, we always sum over the moment of Wilson coefficient so it's equivalent to the j=0 term is the evolved-Wilson-Coefficient module
             """
-            ConfFlav     = Moment_Sum(j, self.t, Para_Forward) #(N, 5)
-            ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
-            ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
+            ConfFlav     = Moment_Sum(j, self.xi, self.t, Para_Forward) #(N, 5)
+            #ConfFlav_xi2 = Moment_Sum(j, self.t, Para_xi2)
+            #ConfFlav_xi4 = Moment_Sum(j, self.t, Para_xi4)
 
-            EvoConf_Wilson = (TFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, meson, muf) \
-                                +  TFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson, muf) \
-                                +  TFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson, muf))
+            EvoConf_Wilson = (TFF_Evo_NLO_evWC(j, NFEFF, self.p, self.Q, ConfFlav, meson, muf) )
+                                #+  TFF_Evo_NLO_evWC(j+2, NFEFF, self.p, self.Q, ConfFlav_xi2, meson, muf) \
+                                #+  TFF_Evo_NLO_evWC(j+4, NFEFF, self.p, self.Q, ConfFlav_xi4, meson, muf))
                         
             fmask = flvmask(flv)
             return np.einsum('j, ...j', fmask, EvoConf_Wilson)

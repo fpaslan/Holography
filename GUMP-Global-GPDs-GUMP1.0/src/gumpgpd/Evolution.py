@@ -1888,7 +1888,7 @@ def Moment_Evo_NLO(j: np.array, nf: int, p: int, mu: float, t: float, xi: float,
     
     assert j.ndim == 1, "Check dimension of j, must be 1D array" # shape (N,)
     
-    ConfFlav     = Moment_Sum(j - momshift, t, Para)
+    ConfFlav     = Moment_Sum(j - momshift, xi, t, Para)
     # Transform the unevolved moments to evolution basis
     ConfEvoBasis = np.einsum('ij, ...j->...i', flav_trans, ConfFlav) # shape (N, 5)
     if(mu == Init_Scale_Q):
@@ -1949,11 +1949,11 @@ def Moment_Evo_NLO(j: np.array, nf: int, p: int, mu: float, t: float, xi: float,
         jmesh=jmesh.reshape(-1)
         kmesh=kmesh.reshape(-1)
         
-        ConfFlavk     = Moment_Sum(kmesh+1, t, Para)
+        ConfFlavk     = Moment_Sum(kmesh+1,xi, t, Para)
         ConfEvoBasisk = np.einsum('ij, ...j->...i', flav_trans, ConfFlavk)
 
         ConfSGk = ConfEvoBasisk[:,-2:]
-        ConfFlav_shift = Moment_Sum(jmesh+kmesh-momshift, t, Para)
+        ConfFlav_shift = Moment_Sum(jmesh+kmesh-momshift, xi, t, Para)
         
         ConfEvoBasis_shift = np.einsum('ij, ...j->...i', flav_trans, ConfFlav_shift) 
         ConfSG_shift = ConfEvoBasis_shift[:,-2:]
@@ -1986,11 +1986,11 @@ def Moment_Evo_NLO(j: np.array, nf: int, p: int, mu: float, t: float, xi: float,
         jmesh=jmesh.reshape(-1)
         kmesh=kmesh.reshape(-1)
         
-        ConfFlavk     = Moment_Sum(kmesh+1, t, Para)
+        ConfFlavk     = Moment_Sum(kmesh+1, xi, t, Para)
         ConfEvoBasisk = np.einsum('ij, ...j->...i', flav_trans, ConfFlavk)
         ConfNSk = ConfEvoBasisk[:,:3]
         
-        ConfFlav_shift = Moment_Sum(jmesh+kmesh-momshift, t, Para)
+        ConfFlav_shift = Moment_Sum(jmesh+kmesh-momshift, xi, t, Para)
         ConfEvoBasis_shift = np.einsum('ij, ...j->...i', flav_trans, ConfFlav_shift) 
         ConfNS_shift = ConfEvoBasis_shift[:,:3]
         
@@ -2135,7 +2135,7 @@ def CFF_Evo_NLO_evMOM(j: np.array, nf: int, p: int, Q: float, t: float, xi: floa
 
     return EvoConf
 
-def GPD_Moment_Evo_NLO(j: np.array, nf: int, p: int, mu: float, t: float, xi: complex, Para: np.array, momshift: int) -> np.array:
+def GPD_Moment_Evo_NLO(j: np.array, nf: int, p: int, mu: float, t: float, xi: float, Para: np.array, momshift: int) -> np.array:
     """Next-to-leading order evolved conformal moments in the evolution basis (Evolved moment method)
     
     Args:

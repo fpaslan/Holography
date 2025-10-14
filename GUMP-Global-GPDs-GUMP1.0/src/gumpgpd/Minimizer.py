@@ -21,6 +21,29 @@ t_threshold_Jpsi = 0.6
 xB_Cut = 0.5
 xB_small_Cut = 0.0001
 time_start = time.time()
+RUN_NDOF = None  
+
+
+# --- χ² logging state (lightweight) ---
+from itertools import count
+
+_FCN_COUNT = count(0)  # internal counter for cost calls
+
+_LOG_STATE = {
+    "best_chi2": float("inf"),
+    "best_at": 0,             # FCN index when best was seen
+    "last_chi2": float("nan"),
+    "last_log_time": None,    # wall-clock seconds since start
+    "last_log_fcn": 0,        # FCN index at last log
+}
+
+_LOG_PERIOD_SEC = 600    # heartbeat every ~10 minutes
+_LOG_EVERY_N_FCN = 200   # or every N cost calls
+# --------------------------------------
+
+
+
+
 """
 ************************ Some auxilary functions and variables for convience ****************************
 """
@@ -40,7 +63,8 @@ Paralst_Unp_Names = [
     "R_Hu_xi2", "R_Hd_xi2", "R_Hg_xi2",
     "R_Eu_xi2", "R_Ed_xi2", "R_Eg_xi2",
     "R_Hu_xi4", "R_Hd_xi4", "R_Hg_xi4",
-    "R_Eu_xi4", "R_Ed_xi4", "R_Eg_xi4", "bexp_HSea", "bexp_Hg"
+    "R_Eu_xi4", "R_Ed_xi4", "R_Eg_xi4", "bexp_HSea", "bexp_Hg" ,
+    "alphapp_HuV", "alphapp_Hqbar",  "alphapp_HdV", "alphapp_Hg",  "alphapp_EuV", "alphapp_EdV"
 ]
 
 Paralst_Pol_Names = [
@@ -53,7 +77,8 @@ Paralst_Pol_Names = [
     "Norm_EtdV", "R_Et_Sea", "R_Htu_xi2", "R_Htd_xi2", "R_Htg_xi2",
     "R_Etu_xi2", "R_Etd_xi2", "R_Etg_xi2",
     "R_Htu_xi4", "R_Htd_xi4", "R_Htg_xi4",
-    "R_Etu_xi4", "R_Etd_xi4", "R_Etg_xi4", "bexp_HtSea"
+    "R_Etu_xi4", "R_Etd_xi4", "R_Etg_xi4", "bexp_HtSea",
+    "alphapp_HtuV", "alphapp_Htqbar",  "alphapp_HtdV", "alphapp_Htg","alphapp_EtuV"
 ]
 
 Paralst_Aux_Names = ["jpsinorm"] 
@@ -567,6 +592,29 @@ def DVCSxsecHERA_theo(DVCSxsec_HERA_data: pd.DataFrame, Para_Unp, Para_Pol, P_or
 def simple_dispatch(task):
     func, arg = task
     return func(arg)
+def _maybe_log_progress(chi2_current: float):
+    """Lightweight periodic/best-so-far χ² logger."""
+    fcn_idx = next(_FCN_COUNT)
+    now = time.time() - time_start
+
+    st = _LOG_STATE
+    improved = False
+    if chi2_current < st["best_chi2"]:
+        st["best_chi2"] = chi2_current
+        st["best_at"] = fcn_idx
+        improved = True
+
+    due_time = (st["last_log_time"] is None) or (now - st["last_log_time"] >= _LOG_PERIOD_SEC)
+    due_fcn  = (fcn_idx - st["last_log_fcn"] >= _LOG_EVERY_N_FCN)
+
+    if improved or due_time or due_fcn:
+        print(f"[chi2] fcn={fcn_idx:,}  chi2={chi2_current:.6g}  "
+              f"best={st['best_chi2']:.6g} @ {st['best_at']:,}  "
+              f"t={now/60:.1f} min")
+        st["last_log_time"] = now
+        st["last_log_fcn"] = fcn_idx
+
+    st["last_chi2"] = chi2_current
 
 def cost_off_forward_withH_withHt(Norm_HuV,    alpha_HuV,    beta_HuV,    alphap_HuV,   Invm2_HuV,
                     Norm_Hubar,  alpha_Hubar,  beta_Hubar,  alphap_Hqbar,
@@ -593,6 +641,8 @@ def cost_off_forward_withH_withHt(Norm_HuV,    alpha_HuV,    beta_HuV,    alphap
                     R_Etu_xi2,   R_Etd_xi2,    R_Etg_xi2,
                     R_Htu_xi4,   R_Htd_xi4,    R_Htg_xi4,
                     R_Etu_xi4,   R_Etd_xi4,    R_Etg_xi4,   bexp_HtSea,
+                    alphapp_HuV, alphapp_Hqbar,  alphapp_HdV, alphapp_Hg,
+                    alphapp_HtuV, alphapp_Htqbar,  alphapp_HtdV, alphapp_Htg,alphapp_EdV, alphapp_EuV,alphapp_EtuV,
                     jpsinorm):
     
     params = locals()
@@ -603,11 +653,7 @@ def cost_off_forward_withH_withHt(Norm_HuV,    alpha_HuV,    beta_HuV,    alphap
     
     global Minuit_Counter, Time_Counter
 
-    time_now = time.time() - time_start
-    
-    if(time_now > Time_Counter * 600):
-        print('Runing Time:',round(time_now/60),'minutes. Cost function called total', Minuit_Counter, 'times.')
-        Time_Counter = Time_Counter + 1
+
     
     Minuit_Counter = Minuit_Counter + 1
     
@@ -798,7 +844,33 @@ def cost_off_forward_withH_withHt(Norm_HuV,    alpha_HuV,    beta_HuV,    alphap
         print(f'The penalty terms total are: {penalty_terms**2} with a tot contributions of {totpen}')
         return grouped_results
     
-    return total_cost_exp + tPDF_pred['cost'].sum() + GFF_pred['cost'].sum() + PDF_pred['cost'].sum() + GPD_pred['cost'].sum() + totpen
+    # --- compute and log chi^2 before returning ---
+    chi2_current = (
+        total_cost_exp
+        + tPDF_pred['cost'].sum()
+        + GFF_pred['cost'].sum()
+        + PDF_pred['cost'].sum()
+        + GPD_pred['cost'].sum()
+        + totpen
+     )
+
+ 
+     # --- print once every 10 minutes ---
+    time_now = time.time() - time_start
+    if time_now > Time_Counter * 600:
+        global RUN_NDOF
+        chi2_per_dof = (chi2_current / RUN_NDOF) if RUN_NDOF else float('nan')
+        print(
+            f"Runing Time: {round(time_now/60)} minutes. "
+            f"Cost function called total {Minuit_Counter} times. "
+            f"chi^2 current: {chi2_current:.6g} "
+            f"(chi^2/dof: {chi2_per_dof:.6g} with dof={RUN_NDOF})"
+        )
+        Time_Counter += 1
+
+
+    return chi2_current
+
 
 def off_forward_fit_withH_withHt(Paralst_Unp, Paralst_Pol, Paralst_Aux=[1.0] * len(Paralst_Aux_Names), export_path = '.'):
 
@@ -951,7 +1023,10 @@ def off_forward_fit_withH_withHt(Paralst_Unp, Paralst_Pol, Paralst_Aux=[1.0] * l
         #"Norm_Htg", "alpha_Htg", "beta_Htg",
         "alphap_Htqbar", "alphap_Htg",
         "R_Htg_xi2", "R_Etg_xi2",
-        "R_Htg_xi4", "R_Etg_xi4", "R_Htu_xi4", "R_Etu_xi4", "R_Htd_xi4", "R_Etd_xi4"]
+        "R_Htg_xi4", "R_Etg_xi4", "R_Htu_xi4", "R_Etu_xi4", "R_Htd_xi4", "R_Etd_xi4",
+        "alphapp_HuV", "alphapp_Hqbar",  "alphapp_HdV", "alphapp_Hg",
+        "alphapp_HtuV", "alphapp_Htqbar",  "alphapp_HtdV", "alphapp_Htg","alphapp_EdV", "alphapp_EuV","alphapp_EtuV"
+        ]
     
     if not config.INC_JPSI:
         fixed_params.append("jpsinorm")
@@ -963,6 +1038,23 @@ def off_forward_fit_withH_withHt(Paralst_Unp, Paralst_Pol, Paralst_Aux=[1.0] * l
     Minuit_Counter = 0
     Time_Counter = 1
     time_start = time.time()
+    # --- compute and cache NDOF for live logging ---
+    global RUN_NDOF
+    RUN_NDOF = (
+        len(DVCSxsec_data.index)
+        + len(DVCSxsec_HERA_data.index)
+        + len(DVCSAsym_Clustered.index)
+        + len(DVrhoPH1xsec_data.index)
+        + len(DVrhoPZEUSxsec_data.index)
+        + len(tPDF_data.index)
+        + len(GFF_data.index)
+        + len(PDF_data.index)
+        + len(GPD_data.index)
+        - fit_off_forward.nfit
+        )   
+    if config.INC_JPSI:
+        RUN_NDOF += len(DVJpsiPH1xsec_data.index)
+
     
     print("------------------------------------------")
     print("off forward fit starts, update in 10 mins")
